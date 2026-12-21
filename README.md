@@ -93,3 +93,7 @@ $XDG_STATE_HOME/byta/profiles/<profile>/
 ```
 
 `XDG_STATE_HOME` must be an absolute path. When unset, `byta` defaults to `~/.local/state/byta/profiles/<profile>/` on Unix (or `%LOCALAPPDATA%\byta\profiles\<profile>\` on Windows). Profile names must match `[a-z0-9][a-z0-9_-]*`, and directories created by `byta run` or `byta shell` use `0700` permissions on Unix.
+
+## Disclaimer
+
+This is not an officially supported Google product.
