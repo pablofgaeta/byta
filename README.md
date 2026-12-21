@@ -1,14 +1,16 @@
 # byta
 
-A small, zero-dependency CLI for switching isolated Google Cloud (`gcloud` + ADC) profiles across `zsh`, `bash`, and `fish` without re-authenticating.
+[![CI](https://github.com/pablofgaeta/byta/actions/workflows/ci.yml/badge.svg)](https://github.com/pablofgaeta/byta/actions/workflows/ci.yml)
 
-## Why byta?
+Switch isolated Google Cloud profiles instantly without re-authentication.
 
-`gcloud config configurations` only allows one active configuration at a time and does not cleanly isolate Application Default Credentials (ADC) alongside CLI state.
+- **Isolated CLI + ADC state:** Each profile keeps its own `gcloud` login, active project, and Application Default Credentials separate.
+- **Run profiles side by side:** Work across multiple accounts or projects in parallel terminals without clobbering global state.
+- **Zero-overhead shell integration:** Pure-shell hooks for `zsh`, `bash`, and `fish` sync automatically when `$BYTA_PROFILE` changes—great with [`direnv`](https://direnv.net/).
 
-`byta` gives each profile its own `CLOUDSDK_CONFIG` directory and points `GOOGLE_APPLICATION_CREDENTIALS` at `$CLOUDSDK_CONFIG/application_default_credentials.json`, so you can switch profiles instantaneously or run different profiles in parallel.
+## Quickstart
 
-## Installation
+### 1. Install
 
 Requires Go 1.23+.
 
@@ -16,83 +18,77 @@ Requires Go 1.23+.
 go install github.com/pablofgaeta/byta@latest
 ```
 
-Or build from source:
+Or build from source with `go install .` (or `mkdir -p ~/.local/bin && go build -o ~/.local/bin/byta .`).
+
+### 2. Add the shell hook
+
+Add the line for your shell to its config file:
+
+| Shell | Add to config |
+| --- | --- |
+| **zsh** (`~/.zshrc`) | `eval "$(byta hook zsh)"` |
+| **bash** (`~/.bashrc`) | `eval "$(byta hook bash)"` |
+| **fish** (`~/.config/fish/config.fish`) | `byta hook fish \| source` |
+
+> [!TIP]
+> Using [`direnv`](https://direnv.net/)? Place `byta hook` **after** `direnv hook`, then add `export BYTA_PROFILE=work` to a project's `.envrc` for automatic per-directory switching.
+
+### 3. Use it
+
+Set an ambient profile for your shell (or via `.envrc`) and authenticate once:
 
 ```sh
-go build -o ~/.local/bin/byta .
+export BYTA_PROFILE=work
+gcloud auth login --update-adc
 ```
 
-## Shell hook setup
-
-Add the hook to your shell rc file. If you use [`direnv`](https://direnv.net/), place `byta hook` **after** `direnv hook` so `byta` picks up `BYTA_PROFILE` changes on the same prompt.
-
-- **zsh** (`~/.zshrc`):
-  ```zsh
-  eval "$(byta hook zsh)"
-  ```
-- **bash** (`~/.bashrc`):
-  ```bash
-  eval "$(byta hook bash)"
-  ```
-- **fish** (`~/.config/fish/config.fish`):
-  ```fish
-  byta hook fish | source
-  ```
-
-Notes:
-- The generated hook is pure shell with zero subprocesses per prompt: whenever `$BYTA_PROFILE` changes, it updates `CLOUDSDK_CONFIG` and `GOOGLE_APPLICATION_CREDENTIALS` (and unsets them when `$BYTA_PROFILE` is cleared).
-- In `zsh` and `bash`, the hook runs at prompt boundaries (`precmd` / `PROMPT_COMMAND`), so run `export BYTA_PROFILE=...` or `cd` on its own line before running `gcloud`, or pass the profile explicitly with `byta run` in compound one-liners (e.g. `cd repo && byta run work -- gcloud ...` or `export BYTA_PROFILE=work && byta run -- gcloud ...`).
-- The hook does not create profile directories itself; a profile appears in `byta ls` once initialized by `byta run`, `byta shell`, or `gcloud`.
-- Hooks target Unix/WSL shells (`zsh`, `bash`, and `fish`) only; on native Windows (PowerShell, `cmd.exe`, or Git Bash/MSYS2 with a Windows `byta` binary), use `byta run` / `byta shell` instead.
-
-## Quickstart
+Drop into a temporary sub-shell for another profile (`exit` returns to your previous profile):
 
 ```sh
-# Set an ambient profile for the current shell (or put `export BYTA_PROFILE=work` in .envrc)
-export BYTA_PROFILE=work
-
-# Authenticate gcloud CLI and ADC for "work" (run on a new prompt in zsh/bash)
-gcloud auth login --update-adc
-
-# Start a sub-shell scoped to another profile and authenticate it; `exit` to return
 byta shell personal
 gcloud auth login --update-adc
 exit
+```
 
-# List profiles (* marks $BYTA_PROFILE)
-byta ls
+Run a single command under another profile:
 
-# Run a one-off command under "personal"
+```sh
 byta run personal -- gcloud storage ls gs://<bucket>
+```
 
-# Delete a profile (prompts for confirmation; pass -f to skip)
-# If deleting the active profile, run `unset BYTA_PROFILE` afterwards.
-byta rm personal
+List or remove profiles:
+
+```sh
+byta ls          # * marks the active profile
+byta rm personal # prompts for confirmation (-f to skip)
 ```
 
 ## Commands
 
 | Command | Description |
 | --- | --- |
-| `byta ls` | List available profiles (`*` marks `$BYTA_PROFILE`). |
-| `byta rm [-f] <profile>` | Delete a profile directory (prompts unless `-f`/`--force` is set). |
+| `byta ls` | List profiles (`*` marks `$BYTA_PROFILE`). |
+| `byta rm [-f] <profile>` | Delete a profile directory (prompts unless `-f` / `--force`). |
 | `byta run [<profile>] -- <cmd...>` | Run `<cmd...>` under `<profile>` (defaults to `$BYTA_PROFILE`). |
-| `byta shell [<profile>]` | Start an interactive `$SHELL` (fallback: `/bin/sh` on Unix, `%COMSPEC%`/`cmd.exe` on Windows) under `<profile>` (defaults to `$BYTA_PROFILE`) with `BYTA_SHELL=<profile>` set. |
+| `byta shell [<profile>]` | Start an interactive shell under `<profile>` (defaults to `$BYTA_PROFILE`). |
 | `byta hook <zsh\|bash\|fish>` | Print shell hook code to sync `$BYTA_PROFILE`. |
-| `byta version` | Print the `byta` version (also `-v`, `--version`). |
+| `byta version` | Print version (also `-v`, `--version`). |
 | `byta help` | Show usage (also `-h`, `--help`). |
 
-`byta shell` launches an interactive shell that sources your normal rc file and hook, so avoid unconditionally setting `BYTA_PROFILE` in your rc file (and note that `direnv` or manual `BYTA_PROFILE` changes inside the sub-shell will update `CLOUDSDK_CONFIG`).
+## How it works
 
-## Profile storage
+`byta` isolates each profile by setting `CLOUDSDK_CONFIG` to a dedicated directory and pointing `GOOGLE_APPLICATION_CREDENTIALS` at `$CLOUDSDK_CONFIG/application_default_credentials.json`. The shell hook is pure shell with zero subprocesses per prompt, and clears both variables when `$BYTA_PROFILE` is unset.
 
-Profiles are stored under:
+<details>
+<summary>Storage, shell behavior, and platform details</summary>
 
-```text
-$XDG_STATE_HOME/byta/profiles/<profile>/
-```
+- **Profile storage:** `$XDG_STATE_HOME/byta/profiles/<profile>/` (`XDG_STATE_HOME` must be an absolute path). Defaults to `~/.local/state/byta/profiles/<profile>/` on Unix and `%LOCALAPPDATA%\byta\profiles\<profile>\` on Windows. Profile names must match `[a-z0-9][a-z0-9_-]*`, and directories created by `byta run` or `byta shell` use `0700` permissions on Unix. The shell hook does not create directories itself—a profile appears in `byta ls` once initialized by `byta` or `gcloud`.
+- **Prompt timing (`zsh` / `bash`):** Hooks run at prompt boundaries (`precmd` / `PROMPT_COMMAND`). Run `export BYTA_PROFILE=...` or `cd` on its own line before `gcloud`, or pass the profile explicitly with `byta run` in compound one-liners (e.g. `cd repo && byta run work -- gcloud ...` or `export BYTA_PROFILE=work && byta run -- gcloud ...`).
+- **`byta shell` environment:** Exports `BYTA_SHELL=<profile>` and launches `$SHELL` (falling back to `/bin/sh` on Unix or `%COMSPEC%` / `cmd.exe` on Windows). Because the sub-shell sources your normal rc file and hook, avoid unconditionally exporting `BYTA_PROFILE` in your rc file; `direnv` or manual `BYTA_PROFILE` changes inside the sub-shell will update `CLOUDSDK_CONFIG` and `GOOGLE_APPLICATION_CREDENTIALS`.
+- **Removing the active profile:** `byta rm` cannot unset variables in the parent shell—run `unset BYTA_PROFILE` afterwards if you delete the currently active profile.
+- **Windows:** Hooks target Unix/WSL shells (`zsh`, `bash`, and `fish`) only. On native Windows (PowerShell, `cmd.exe`, or Git Bash/MSYS2 with a Windows `byta` binary), use `byta run` and `byta shell`.
 
-`XDG_STATE_HOME` must be an absolute path. When unset, `byta` defaults to `~/.local/state/byta/profiles/<profile>/` on Unix (or `%LOCALAPPDATA%\byta\profiles\<profile>\` on Windows). Profile names must match `[a-z0-9][a-z0-9_-]*`, and directories created by `byta run` or `byta shell` use `0700` permissions on Unix.
+</details>
 
 ## Disclaimer
 
