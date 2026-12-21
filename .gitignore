@@ -1,0 +1,5 @@
+/byta
+/byta.exe
+/dist/
+*.test
+coverage.out
