@@ -278,6 +278,28 @@ func TestRemove(t *testing.T) {
 	})
 }
 
+func TestHookCommand(t *testing.T) {
+	for _, sh := range []string{"zsh", "bash", "fish"} {
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"hook", sh}, strings.NewReader(""), &stdout, &stderr)
+		if code != 0 {
+			t.Fatalf("hook %s: exit code = %d, stderr = %s", sh, code, stderr.String())
+		}
+		if !strings.Contains(stdout.String(), "__byta_sync") {
+			t.Errorf("hook %s output missing __byta_sync", sh)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"hook", "csh"}, strings.NewReader(""), &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("hook csh: exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "unsupported shell") {
+		t.Errorf("stderr = %q, want 'unsupported shell'", stderr.String())
+	}
+}
+
 func buildTestBinary(t *testing.T) string {
 	t.Helper()
 	binName := "byta"
