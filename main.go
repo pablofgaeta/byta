@@ -33,6 +33,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdRun(args[1:], stderr)
 	case "shell":
 		return cmdShell(args[1:], stderr)
+	case "hook":
+		return cmdHook(args[1:], stdout, stderr)
 	case "version", "-v", "--version":
 		fmt.Fprintf(stdout, "byta %s\n", version)
 		return 0
@@ -54,6 +56,7 @@ commands:
   rm [-f] <profile>       delete a profile's config directory
   run [<profile>] -- ...  run a command under <profile> (defaults to $BYTA_PROFILE)
   shell [<profile>]       start an interactive shell under <profile> (defaults to $BYTA_PROFILE)
+  hook <zsh|bash|fish>    print shell hook code to sync $BYTA_PROFILE
   version                 print version
   help                    show usage
 `)
@@ -432,4 +435,20 @@ func defaultShell() string {
 		return "cmd.exe"
 	}
 	return "/bin/sh"
+}
+
+func cmdHook(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "byta: hook requires a shell name (zsh, bash, fish)")
+		return 1
+	}
+
+	script, err := renderHook(args[0])
+	if err != nil {
+		fmt.Fprintf(stderr, "byta: %v\n", err)
+		return 1
+	}
+
+	fmt.Fprint(stdout, script)
+	return 0
 }
